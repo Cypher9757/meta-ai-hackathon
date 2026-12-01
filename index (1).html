@@ -1,0 +1,2267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MailMind · Email Triage RL Environment</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=SF+Pro+Display:wght@300;400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;1,6..72,300;1,6..72,400&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+
+<style>
+/* ─────────────────────────────────────────────
+   DESIGN TOKENS — Apple-inspired pastel system
+   ───────────────────────────────────────────── */
+:root {
+  --bg:              #f5f3f0;
+  --surface:         #fefefc;
+  --surface-2:       #f8f6f3;
+  --surface-3:       #f0ede8;
+  --border:          rgba(0,0,0,0.07);
+  --border-strong:   rgba(0,0,0,0.12);
+
+  --text-primary:    #1a1814;
+  --text-secondary:  #6b6560;
+  --text-tertiary:   #a09890;
+
+  /* Pastel accent palette */
+  --rose:            #f2c4c4;
+  --rose-deep:       #e8a0a0;
+  --rose-text:       #9b4444;
+  --lavender:        #d4c8f0;
+  --lavender-deep:   #baaee8;
+  --lavender-text:   #5b4a8c;
+  --mint:            #b8e8d4;
+  --mint-deep:       #8ed4bc;
+  --mint-text:       #2d6b52;
+  --peach:           #f4d4b0;
+  --peach-deep:      #ebbf88;
+  --peach-text:      #8c5a20;
+  --sky:             #b8d8f0;
+  --sky-deep:        #8ec4e8;
+  --sky-text:        #1a5a8c;
+  --butter:          #f0e8b0;
+  --butter-deep:     #e4d888;
+  --butter-text:     #7a6a10;
+
+  /* Semantic */
+  --critical:        var(--rose);
+  --critical-text:   var(--rose-text);
+  --high:            var(--peach);
+  --high-text:       var(--peach-text);
+  --medium:          var(--butter);
+  --medium-text:     var(--butter-text);
+  --low:             var(--mint);
+  --low-text:        var(--mint-text);
+
+  /* Spacing */
+  --radius-sm:       8px;
+  --radius:          14px;
+  --radius-lg:       20px;
+  --radius-xl:       28px;
+
+  /* Shadows — very soft, Apple-like */
+  --shadow-sm:       0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+  --shadow:          0 4px 16px rgba(0,0,0,0.07), 0 1px 4px rgba(0,0,0,0.04);
+  --shadow-lg:       0 12px 40px rgba(0,0,0,0.10), 0 2px 8px rgba(0,0,0,0.05);
+  --shadow-focus:    0 0 0 4px rgba(180,160,220,0.25);
+
+  /* Typography */
+  --font-display:    'Newsreader', Georgia, serif;
+  --font-ui:         -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif;
+  --font-mono:       'JetBrains Mono', 'SF Mono', Menlo, monospace;
+
+  /* Transitions */
+  --ease:            cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --ease-spring:     cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out:        cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ─────────────────────────────────────────────
+   RESET & BASE
+   ───────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+
+body {
+  font-family: var(--font-ui);
+  background: var(--bg);
+  color: var(--text-primary);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ─────────────────────────────────────────────
+   LOADING SCREEN — Claude-style pastel shimmer
+   ───────────────────────────────────────────── */
+#loading-screen {
+  position: fixed;
+  inset: 0;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  gap: 28px;
+  transition: opacity 0.6s var(--ease), transform 0.6s var(--ease);
+}
+
+#loading-screen.fade-out {
+  opacity: 0;
+  transform: scale(1.02);
+  pointer-events: none;
+}
+
+.loading-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  animation: logoReveal 0.8s var(--ease-out) both;
+}
+
+.loading-logo-mark {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--lavender-deep) 0%, var(--rose) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow);
+}
+
+.loading-logo-mark svg { width: 22px; height: 22px; }
+
+.loading-logo-text {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 400;
+  color: var(--text-primary);
+  letter-spacing: -0.3px;
+}
+
+.loading-logo-text span {
+  color: var(--lavender-text);
+  font-style: italic;
+}
+
+/* Animated dots — Claude style but pastel */
+.loading-dots {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.loading-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  animation: dotPulse 1.4s ease-in-out infinite;
+}
+
+.loading-dot:nth-child(1) { background: var(--rose-deep);     animation-delay: 0s; }
+.loading-dot:nth-child(2) { background: var(--lavender-deep); animation-delay: 0.16s; }
+.loading-dot:nth-child(3) { background: var(--mint-deep);     animation-delay: 0.32s; }
+.loading-dot:nth-child(4) { background: var(--peach-deep);    animation-delay: 0.48s; }
+.loading-dot:nth-child(5) { background: var(--sky-deep);      animation-delay: 0.64s; }
+
+@keyframes dotPulse {
+  0%, 60%, 100% { transform: scale(0.8); opacity: 0.4; }
+  30%            { transform: scale(1.4); opacity: 1; }
+}
+
+.loading-status {
+  font-size: 13px;
+  color: var(--text-tertiary);
+  letter-spacing: 0.02em;
+  font-weight: 400;
+  animation: fadeInUp 0.6s var(--ease-out) 0.3s both;
+}
+
+/* Progress bar */
+.loading-progress-track {
+  width: 200px;
+  height: 3px;
+  background: var(--surface-3);
+  border-radius: 99px;
+  overflow: hidden;
+  animation: fadeInUp 0.6s var(--ease-out) 0.4s both;
+}
+
+.loading-progress-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--lavender-deep), var(--rose-deep), var(--mint-deep));
+  background-size: 200% 100%;
+  animation: progressFill 2s var(--ease-out) forwards, shimmer 1.5s linear 0.5s infinite;
+}
+
+@keyframes progressFill {
+  from { width: 0%; }
+  to   { width: 88%; }
+}
+
+@keyframes shimmer {
+  0%   { background-position: 200% center; }
+  100% { background-position: -200% center; }
+}
+
+/* ─────────────────────────────────────────────
+   APP SHELL
+   ───────────────────────────────────────────── */
+#app {
+  display: none;
+  min-height: 100vh;
+  flex-direction: column;
+}
+
+#app.visible {
+  display: flex;
+  animation: appReveal 0.7s var(--ease-out) both;
+}
+
+@keyframes appReveal {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ─────────────────────────────────────────────
+   HEADER
+   ───────────────────────────────────────────── */
+header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: rgba(245, 243, 240, 0.88);
+  backdrop-filter: blur(20px) saturate(1.8);
+  -webkit-backdrop-filter: blur(20px) saturate(1.8);
+  border-bottom: 1px solid var(--border);
+  padding: 0 24px;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.logo-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, var(--lavender-deep) 0%, var(--rose) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(180,140,220,0.25);
+  flex-shrink: 0;
+}
+
+.logo-mark svg { width: 17px; height: 17px; }
+
+.logo-name {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: -0.2px;
+  color: var(--text-primary);
+}
+
+.logo-name em {
+  font-style: italic;
+  color: var(--lavender-text);
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.status-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  transition: all 0.3s var(--ease);
+}
+
+.status-pill.connected {
+  background: rgba(184, 232, 212, 0.4);
+  border-color: var(--mint-deep);
+  color: var(--mint-text);
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+  transition: background 0.3s;
+}
+
+.status-pill.connected .status-dot {
+  background: var(--mint-text);
+  animation: statusPulse 2s ease-in-out infinite;
+}
+
+@keyframes statusPulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.5; }
+}
+
+.btn-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s var(--ease);
+  color: var(--text-secondary);
+}
+
+.btn-icon:hover {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+/* ─────────────────────────────────────────────
+   MAIN LAYOUT
+   ───────────────────────────────────────────── */
+main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 280px 1fr 320px;
+  grid-template-rows: 1fr;
+  height: calc(100vh - 58px);
+  overflow: hidden;
+}
+
+/* ─────────────────────────────────────────────
+   LEFT PANEL — Task selector + episode state
+   ───────────────────────────────────────────── */
+.panel-left {
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.panel-section {
+  padding: 18px 16px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  margin-bottom: 12px;
+}
+
+/* Task cards */
+.task-cards { display: flex; flex-direction: column; gap: 7px; }
+
+.task-card {
+  padding: 11px 13px;
+  border-radius: var(--radius);
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  transition: all 0.22s var(--ease);
+  position: relative;
+  overflow: hidden;
+}
+
+.task-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 0.22s;
+}
+
+.task-card:hover::before { opacity: 1; }
+.task-card:hover { border-color: var(--border-strong); transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+
+.task-card.active {
+  border-color: transparent;
+  box-shadow: var(--shadow);
+}
+
+.task-card.easy   { --tc: var(--mint);     --tc-deep: var(--mint-deep);     --tc-text: var(--mint-text); }
+.task-card.medium { --tc: var(--peach);    --tc-deep: var(--peach-deep);    --tc-text: var(--peach-text); }
+.task-card.hard   { --tc: var(--lavender); --tc-deep: var(--lavender-deep); --tc-text: var(--lavender-text); }
+
+.task-card.active  { background: color-mix(in srgb, var(--tc) 25%, white); border-color: var(--tc-deep); }
+.task-card::before { background: color-mix(in srgb, var(--tc) 15%, white); }
+
+.task-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.task-card-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-transform: capitalize;
+}
+
+.task-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--tc, var(--mint));
+  color: var(--tc-text, var(--mint-text));
+}
+
+.task-card-desc {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+/* Start button */
+.btn-start {
+  width: 100%;
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  border: none;
+  background: var(--text-primary);
+  color: white;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.22s var(--ease);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 12px;
+  letter-spacing: -0.01em;
+}
+
+.btn-start:hover { background: #2d2822; transform: translateY(-1px); box-shadow: var(--shadow); }
+.btn-start:active { transform: translateY(0); }
+.btn-start:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+/* Episode stats */
+.episode-stats { display: flex; flex-direction: column; gap: 10px; }
+
+.stat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.stat-label { font-size: 12px; color: var(--text-secondary); }
+.stat-value {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Progress ring */
+.progress-ring-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 16px;
+  gap: 8px;
+}
+
+.progress-ring-outer {
+  position: relative;
+  width: 100px;
+  height: 100px;
+}
+
+.progress-ring-svg { transform: rotate(-90deg); }
+.progress-ring-track { fill: none; stroke: var(--surface-3); stroke-width: 7; }
+.progress-ring-fill {
+  fill: none;
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke: url(#ringGrad);
+  stroke-dasharray: 283;
+  stroke-dashoffset: 283;
+  transition: stroke-dashoffset 0.8s var(--ease-out);
+}
+
+.progress-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.progress-ring-num {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 400;
+  color: var(--text-primary);
+  line-height: 1;
+}
+
+.progress-ring-sub {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.progress-ring-label {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+/* Email progress list */
+.email-list { display: flex; flex-direction: column; gap: 0; overflow-y: auto; flex: 1; }
+
+.email-list-item {
+  padding: 11px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.18s;
+  cursor: default;
+}
+
+.email-list-item:hover { background: var(--surface-2); }
+.email-list-item.active-email { background: rgba(212, 200, 240, 0.2); }
+
+.email-list-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 13px;
+}
+
+.email-list-icon.pending   { background: var(--surface-3); }
+.email-list-icon.active    { background: var(--lavender); }
+.email-list-icon.completed { background: var(--mint); }
+
+.email-list-info { flex: 1; min-width: 0; }
+
+.email-list-subject {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.email-list-meta {
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  margin-top: 1px;
+}
+
+.email-list-check {
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+/* ─────────────────────────────────────────────
+   CENTER PANEL — Email viewer + action form
+   ───────────────────────────────────────────── */
+.panel-center {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+/* Toolbar */
+.center-toolbar {
+  height: 48px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  gap: 12px;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.breadcrumb-sep { color: var(--text-tertiary); }
+.breadcrumb-active { color: var(--text-primary); font-weight: 500; }
+
+.toolbar-actions { display: flex; gap: 7px; }
+
+/* Empty state */
+.empty-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 40px;
+  text-align: center;
+}
+
+.empty-state-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  box-shadow: var(--shadow-sm);
+}
+
+.empty-state-title {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 400;
+  color: var(--text-primary);
+}
+
+.empty-state-sub { font-size: 13.5px; color: var(--text-secondary); line-height: 1.6; max-width: 280px; }
+
+/* Email viewer */
+.email-viewer {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.email-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  animation: cardIn 0.35s var(--ease-out) both;
+}
+
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.email-card-header {
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.email-subject-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.email-subject {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 400;
+  color: var(--text-primary);
+  line-height: 1.35;
+  flex: 1;
+}
+
+.email-urgency-badge {
+  flex-shrink: 0;
+  padding: 4px 11px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.urgency-low      { background: var(--low);      color: var(--low-text); }
+.urgency-medium   { background: var(--medium);    color: var(--medium-text); }
+.urgency-high     { background: var(--high);      color: var(--high-text); }
+.urgency-critical { background: var(--critical);  color: var(--critical-text); }
+
+.email-meta {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.email-meta-item { display: flex; flex-direction: column; gap: 2px; }
+.email-meta-label { font-size: 10.5px; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
+.email-meta-val { font-size: 12.5px; color: var(--text-primary); font-weight: 500; }
+
+.email-tags {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.email-tag {
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--surface-3);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.email-body {
+  padding: 20px;
+  font-size: 14px;
+  color: var(--text-primary);
+  line-height: 1.72;
+  white-space: pre-wrap;
+  font-family: var(--font-ui);
+}
+
+/* Checkpoint strip */
+.checkpoint-strip {
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.checkpoint {
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  font-weight: 500;
+  transition: all 0.25s var(--ease);
+}
+
+.checkpoint.done {
+  background: rgba(184, 232, 212, 0.3);
+  border-color: var(--mint-deep);
+  color: var(--mint-text);
+}
+
+.checkpoint-icon { font-size: 14px; }
+
+/* Action panel */
+.action-panel {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.action-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.action-panel-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+/* Action type tabs */
+.action-tabs {
+  display: flex;
+  gap: 6px;
+  background: var(--surface-2);
+  padding: 4px;
+  border-radius: 12px;
+}
+
+.action-tab {
+  flex: 1;
+  padding: 7px 8px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.2s var(--ease);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.action-tab:hover { color: var(--text-primary); background: rgba(255,255,255,0.5); }
+
+.action-tab.active {
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+  font-weight: 600;
+}
+
+/* Form fields */
+.form-row { display: flex; gap: 10px; }
+.form-group { display: flex; flex-direction: column; gap: 6px; flex: 1; }
+
+.form-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  letter-spacing: 0.02em;
+}
+
+.form-select, .form-textarea, .form-input {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 8px 11px;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  appearance: none;
+  width: 100%;
+}
+
+.form-select:focus, .form-textarea:focus, .form-input:focus {
+  border-color: var(--lavender-deep);
+  box-shadow: var(--shadow-focus);
+}
+
+.form-textarea {
+  resize: vertical;
+  min-height: 90px;
+  line-height: 1.55;
+}
+
+.form-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23a09890' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 28px;
+  cursor: pointer;
+}
+
+.btn-submit-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border-radius: var(--radius);
+  border: none;
+  background: var(--text-primary);
+  color: white;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.22s var(--ease);
+  letter-spacing: -0.01em;
+  align-self: flex-end;
+}
+
+.btn-submit-action:hover { background: #2d2822; transform: translateY(-1px); box-shadow: var(--shadow); }
+.btn-submit-action:active { transform: none; }
+.btn-submit-action:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
+
+.btn-submit-action.loading {
+  pointer-events: none;
+  gap: 10px;
+}
+
+.btn-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255,255,255,0.3);
+  border-top-color: white;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ─────────────────────────────────────────────
+   RIGHT PANEL — Feedback + reward log
+   ───────────────────────────────────────────── */
+.panel-right {
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.panel-right-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  padding: 0 4px;
+}
+
+.panel-tab {
+  padding: 12px 14px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: all 0.18s;
+  white-space: nowrap;
+}
+
+.panel-tab:hover { color: var(--text-primary); }
+.panel-tab.active { color: var(--text-primary); border-bottom-color: var(--lavender-text); font-weight: 600; }
+
+.panel-tab-content { display: none; flex: 1; overflow-y: auto; }
+.panel-tab-content.active { display: flex; flex-direction: column; }
+
+/* Reward log */
+.reward-log { display: flex; flex-direction: column; padding: 8px 0; }
+
+.log-entry {
+  padding: 10px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  animation: logEntryIn 0.3s var(--ease-out) both;
+}
+
+@keyframes logEntryIn {
+  from { opacity: 0; transform: translateX(6px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+.log-entry-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.log-step-badge {
+  font-size: 10px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--text-tertiary);
+  letter-spacing: 0.04em;
+}
+
+.log-action-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  flex: 1;
+  text-align: center;
+}
+
+.log-action-pill.classify { background: var(--lavender); color: var(--lavender-text); }
+.log-action-pill.draft    { background: var(--sky);      color: var(--sky-text); }
+.log-action-pill.route    { background: var(--peach);    color: var(--peach-text); }
+.log-action-pill.submit   { background: var(--mint);     color: var(--mint-text); }
+.log-action-pill.escalate { background: var(--butter);   color: var(--butter-text); }
+.log-action-pill.error    { background: var(--rose);     color: var(--rose-text); }
+
+.log-reward {
+  font-size: 13px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  flex-shrink: 0;
+}
+
+.log-reward.positive { color: var(--mint-text); }
+.log-reward.zero     { color: var(--text-tertiary); }
+.log-reward.negative { color: var(--rose-text); }
+
+.log-feedback {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+/* Reward chart bars */
+.reward-chart {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reward-chart-title { font-size: 11px; font-weight: 600; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.07em; }
+
+.reward-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 44px;
+}
+
+.reward-bar {
+  flex: 1;
+  min-height: 3px;
+  border-radius: 3px 3px 0 0;
+  transition: height 0.4s var(--ease-out), background 0.3s;
+}
+
+.reward-bar.positive { background: var(--mint-deep); }
+.reward-bar.zero     { background: var(--surface-3); }
+.reward-bar.negative { background: var(--rose-deep); }
+
+/* Metrics section */
+.metrics-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.metric-card {
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: all 0.2s;
+}
+
+.metric-label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-tertiary); }
+.metric-value {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 400;
+  color: var(--text-primary);
+  line-height: 1;
+  transition: all 0.3s var(--ease-out);
+}
+
+.metric-sub { font-size: 10.5px; color: var(--text-tertiary); }
+
+/* Episode complete */
+.episode-complete {
+  margin: 14px 16px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, rgba(184,232,212,0.3) 0%, rgba(212,200,240,0.3) 100%);
+  border: 1.5px solid var(--mint-deep);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: completeIn 0.5s var(--ease-spring) both;
+}
+
+@keyframes completeIn {
+  from { opacity: 0; transform: scale(0.95) translateY(8px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.episode-complete-header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.episode-complete-icon { font-size: 22px; }
+
+.episode-complete-title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--text-primary);
+}
+
+.episode-score {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.episode-score-num {
+  font-family: var(--font-display);
+  font-size: 36px;
+  font-weight: 300;
+  color: var(--mint-text);
+}
+
+.episode-score-denom {
+  font-size: 14px;
+  color: var(--text-tertiary);
+}
+
+.score-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.score-breakdown-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.score-breakdown-label { color: var(--text-secondary); }
+.score-breakdown-val { font-weight: 600; font-family: var(--font-mono); color: var(--text-primary); }
+
+.score-bar-track {
+  height: 4px;
+  background: var(--surface-3);
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.score-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--lavender-deep), var(--mint-deep));
+  transition: width 1s var(--ease-out);
+}
+
+/* Server config panel */
+.server-config {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.config-label { font-size: 11px; font-weight: 600; color: var(--text-secondary); }
+
+.config-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.btn-connect {
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--lavender-deep);
+  background: rgba(212,200,240,0.2);
+  color: var(--lavender-text);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s var(--ease);
+  white-space: nowrap;
+}
+
+.btn-connect:hover { background: rgba(212,200,240,0.4); }
+
+/* Toast notifications */
+#toast-container {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.toast {
+  padding: 11px 16px;
+  border-radius: var(--radius);
+  background: var(--text-primary);
+  color: white;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 320px;
+  animation: toastIn 0.35s var(--ease-spring) both;
+  border-left: 3px solid;
+}
+
+.toast.success { background: #1a3d2a; border-left-color: var(--mint-deep); }
+.toast.error   { background: #3d1a1a; border-left-color: var(--rose-deep); }
+.toast.info    { background: #1a2a3d; border-left-color: var(--sky-deep); }
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translateX(20px) scale(0.96); }
+  to   { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+/* ─────────────────────────────────────────────
+   ANIMATIONS
+   ───────────────────────────────────────────── */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes logoReveal {
+  from { opacity: 0; transform: scale(0.92) translateY(6px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background: var(--border-strong); }
+
+/* ─────────────────────────────────────────────
+   RESPONSIVE
+   ───────────────────────────────────────────── */
+@media (max-width: 1100px) {
+  main { grid-template-columns: 240px 1fr 280px; }
+}
+@media (max-width: 860px) {
+  main { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
+  .panel-left, .panel-right { display: none; }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════
+     LOADING SCREEN
+═══════════════════════════════════════════ -->
+<div id="loading-screen">
+  <div class="loading-logo">
+    <div class="loading-logo-mark">
+      <svg viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="3" y="5" width="16" height="12" rx="2.5" stroke="white" stroke-width="1.5"/>
+        <path d="M3 8l8 5 8-5" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="loading-logo-text">Mail<span>Mind</span></div>
+  </div>
+
+  <div class="loading-dots">
+    <div class="loading-dot"></div>
+    <div class="loading-dot"></div>
+    <div class="loading-dot"></div>
+    <div class="loading-dot"></div>
+    <div class="loading-dot"></div>
+  </div>
+
+  <div class="loading-progress-track">
+    <div class="loading-progress-fill"></div>
+  </div>
+
+  <div class="loading-status" id="loading-status">Connecting to environment…</div>
+</div>
+
+<!-- ═══════════════════════════════════════════
+     MAIN APP
+═══════════════════════════════════════════ -->
+<div id="app">
+
+  <!-- HEADER -->
+  <header>
+    <div class="header-left">
+      <div class="logo-mark">
+        <svg viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="3" y="5" width="16" height="12" rx="2.5" stroke="white" stroke-width="1.5"/>
+          <path d="M3 8l8 5 8-5" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <span class="logo-name">Mail<em>Mind</em></span>
+    </div>
+
+    <div class="header-right">
+      <div class="status-pill" id="status-pill">
+        <div class="status-dot" id="status-dot"></div>
+        <span id="status-text">Disconnected</span>
+      </div>
+      <button class="btn-icon" title="API Docs" onclick="window.open(state.baseUrl + '/docs', '_blank')">
+        <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+          <path d="M2 2h11v11H2zM5 5h5M5 7.5h5M5 10h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <button class="btn-icon" title="Run baseline" onclick="runBaseline()">
+        <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+          <path d="M5.5 3l6 4.5-6 4.5V3z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN -->
+  <main>
+
+    <!-- ── LEFT PANEL ── -->
+    <div class="panel-left">
+
+      <!-- Server config -->
+      <div class="panel-section">
+        <div class="panel-label">Server</div>
+        <div class="server-config" style="padding:0;gap:8px;">
+          <div class="config-input-row">
+            <input class="form-input" id="base-url-input" value="https://pixeleskadi-meta-ai-hackathon.hf.space" placeholder="https://pixeleskadi-meta-ai-hackathon.hf.space" style="font-size:11.5px;padding:7px 9px;">
+            <button class="btn-connect" onclick="connectToServer()">Connect</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Task selector -->
+      <div class="panel-section">
+        <div class="panel-label">Select Task</div>
+        <div class="task-cards">
+          <div class="task-card easy active" onclick="selectTask('easy')" data-task="easy">
+            <div class="task-card-header">
+              <span class="task-card-name">Easy</span>
+              <span class="task-badge easy">3 emails</span>
+            </div>
+            <div class="task-card-desc">Classify urgency & category only. No drafting required.</div>
+          </div>
+          <div class="task-card medium" onclick="selectTask('medium')" data-task="medium">
+            <div class="task-card-header">
+              <span class="task-card-name">Medium</span>
+              <span class="task-badge medium">3 emails</span>
+            </div>
+            <div class="task-card-desc">Classify, draft responses, and route to teams.</div>
+          </div>
+          <div class="task-card hard" onclick="selectTask('hard')" data-task="hard">
+            <div class="task-card-header">
+              <span class="task-card-name">Hard</span>
+              <span class="task-badge hard">5 emails</span>
+            </div>
+            <div class="task-card-desc">Full triage + submit in priority order.</div>
+          </div>
+        </div>
+        <button class="btn-start" id="start-btn" onclick="startEpisode()">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M4 2.5l7 4.5-7 4.5V2.5z" fill="white"/>
+          </svg>
+          Start Episode
+        </button>
+      </div>
+
+      <!-- Episode state -->
+      <div class="panel-section" style="border-bottom:none;">
+        <div class="panel-label">Episode</div>
+        <div class="episode-stats">
+          <div class="stat-row">
+            <span class="stat-label">Task</span>
+            <span class="stat-value" id="stat-task">—</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Step</span>
+            <span class="stat-value" id="stat-step">0 / 0</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Emails done</span>
+            <span class="stat-value" id="stat-emails">0 / 0</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Cumulative reward</span>
+            <span class="stat-value" id="stat-reward">0.00</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Progress ring -->
+      <div class="progress-ring-wrap">
+        <div class="progress-ring-outer">
+          <svg class="progress-ring-svg" width="100" height="100" viewBox="0 0 100 100">
+            <defs>
+              <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%"   stop-color="#baaee8"/>
+                <stop offset="50%"  stop-color="#f2c4c4"/>
+                <stop offset="100%" stop-color="#8ed4bc"/>
+              </linearGradient>
+            </defs>
+            <circle class="progress-ring-track" cx="50" cy="50" r="45"/>
+            <circle class="progress-ring-fill" id="ring-fill" cx="50" cy="50" r="45"/>
+          </svg>
+          <div class="progress-ring-center">
+            <div class="progress-ring-num" id="ring-num">0%</div>
+            <div class="progress-ring-sub">score</div>
+          </div>
+        </div>
+        <div class="progress-ring-label" id="ring-label">Start an episode to begin</div>
+      </div>
+
+      <!-- Email progress list -->
+      <div class="panel-label" style="padding:10px 16px 4px;">Inbox</div>
+      <div class="email-list" id="email-list">
+        <div style="padding:20px 16px;text-align:center;font-size:12px;color:var(--text-tertiary);">No episode active</div>
+      </div>
+
+    </div>
+
+    <!-- ── CENTER PANEL ── -->
+    <div class="panel-center">
+
+      <div class="center-toolbar">
+        <div class="breadcrumb">
+          <span>Inbox</span>
+          <span class="breadcrumb-sep">›</span>
+          <span class="breadcrumb-active" id="email-breadcrumb">No email selected</span>
+        </div>
+        <div class="toolbar-actions">
+          <button class="btn-icon" onclick="handleEscalate()" title="Escalate to human">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path d="M7 2v7M4 4l3-2 3 2M2 11h10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button class="btn-icon" onclick="handleSubmit()" title="Submit / next email" style="background:rgba(184,232,212,0.3);border-color:var(--mint-deep);">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path d="M3 7l3 3 5-5" stroke="var(--mint-text)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Empty state -->
+      <div class="empty-state" id="empty-state">
+        <div class="empty-state-icon">📬</div>
+        <div class="empty-state-title">No episode active</div>
+        <div class="empty-state-sub">Select a task difficulty on the left and click <strong>Start Episode</strong> to begin triaging emails.</div>
+      </div>
+
+      <!-- Email viewer (hidden until episode starts) -->
+      <div id="email-viewer-wrap" style="display:none;flex:1;overflow:hidden;display:none;flex-direction:column;">
+
+        <!-- Checkpoint strip -->
+        <div class="checkpoint-strip">
+          <div class="checkpoint" id="cp-classify">
+            <span class="checkpoint-icon">🏷</span> Classified
+          </div>
+          <div class="checkpoint" id="cp-draft">
+            <span class="checkpoint-icon">✏️</span> Drafted
+          </div>
+          <div class="checkpoint" id="cp-route">
+            <span class="checkpoint-icon">📤</span> Routed
+          </div>
+        </div>
+
+        <div class="email-viewer" id="email-viewer">
+          <!-- Email card injected here -->
+        </div>
+
+        <!-- Action panel -->
+        <div class="action-panel">
+          <div class="action-panel-header">
+            <span class="action-panel-title">Agent Action</span>
+            <span style="font-size:11px;color:var(--text-tertiary);" id="action-hint"></span>
+          </div>
+
+          <div class="action-tabs">
+            <button class="action-tab active" data-action="classify" onclick="switchActionTab('classify')">🏷 Classify</button>
+            <button class="action-tab" data-action="draft"    onclick="switchActionTab('draft')">✏️ Draft</button>
+            <button class="action-tab" data-action="route"    onclick="switchActionTab('route')">📤 Route</button>
+            <button class="action-tab" data-action="escalate" onclick="switchActionTab('escalate')">⚠️ Escalate</button>
+          </div>
+
+          <!-- Classify form -->
+          <div id="form-classify">
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Urgency</label>
+                <select class="form-select" id="classify-urgency">
+                  <option value="">Select urgency…</option>
+                  <option value="low">🟢 Low</option>
+                  <option value="medium">🟡 Medium</option>
+                  <option value="high">🟠 High</option>
+                  <option value="critical">🔴 Critical</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Category</label>
+                <select class="form-select" id="classify-category">
+                  <option value="">Select category…</option>
+                  <option value="customer_complaint">Customer Complaint</option>
+                  <option value="billing_inquiry">Billing Inquiry</option>
+                  <option value="technical_support">Technical Support</option>
+                  <option value="sales_inquiry">Sales Inquiry</option>
+                  <option value="spam">Spam</option>
+                  <option value="internal">Internal</option>
+                  <option value="hr">HR</option>
+                  <option value="legal">Legal</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group" style="margin-top:8px;">
+              <label class="form-label">Reasoning (optional)</label>
+              <input class="form-input" id="classify-reasoning" placeholder="Why did you choose this classification?">
+            </div>
+          </div>
+
+          <!-- Draft form -->
+          <div id="form-draft" style="display:none;">
+            <div class="form-row">
+              <div class="form-group" style="flex:0 0 160px;">
+                <label class="form-label">Tone</label>
+                <select class="form-select" id="draft-tone">
+                  <option value="professional">Professional</option>
+                  <option value="empathetic">Empathetic</option>
+                  <option value="brief">Brief</option>
+                  <option value="formal">Formal</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group" style="margin-top:8px;">
+              <label class="form-label">Response Draft</label>
+              <textarea class="form-textarea" id="draft-text" placeholder="Write your email response here…" style="min-height:110px;"></textarea>
+            </div>
+          </div>
+
+          <!-- Route form -->
+          <div id="form-route" style="display:none;">
+            <div class="form-group">
+              <label class="form-label">Route To</label>
+              <select class="form-select" id="route-destination">
+                <option value="">Select destination…</option>
+                <option value="support_team">Support Team</option>
+                <option value="billing_team">Billing Team</option>
+                <option value="sales_team">Sales Team</option>
+                <option value="engineering_team">Engineering Team</option>
+                <option value="legal_team">Legal Team</option>
+                <option value="hr_team">HR Team</option>
+                <option value="management">Management</option>
+                <option value="archive">Archive (Spam/No-reply)</option>
+                <option value="unrouted">Unrouted</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin-top:8px;">
+              <label class="form-label">Routing Note (optional)</label>
+              <input class="form-input" id="route-note" placeholder="Reason for routing…">
+            </div>
+          </div>
+
+          <!-- Escalate form -->
+          <div id="form-escalate" style="display:none;">
+            <div class="form-group">
+              <label class="form-label">Escalation Reason</label>
+              <textarea class="form-textarea" id="escalate-reason" placeholder="Why does this email need human review?…" style="min-height:70px;"></textarea>
+            </div>
+          </div>
+
+          <button class="btn-submit-action" id="submit-action-btn" onclick="submitAction()">
+            Send Action →
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── RIGHT PANEL ── -->
+    <div class="panel-right">
+
+      <div class="panel-right-tabs">
+        <div class="panel-tab active" onclick="switchRightTab('feedback')" data-tab="feedback">Feedback</div>
+        <div class="panel-tab" onclick="switchRightTab('rewards')"  data-tab="rewards">Rewards</div>
+        <div class="panel-tab" onclick="switchRightTab('metrics')"  data-tab="metrics">Metrics</div>
+      </div>
+
+      <!-- Feedback tab -->
+      <div class="panel-tab-content active" id="tab-feedback">
+        <div id="episode-complete-banner" style="display:none;"></div>
+        <div class="reward-log" id="reward-log">
+          <div style="padding:24px 16px;text-align:center;font-size:12px;color:var(--text-tertiary);">
+            Start an episode to see feedback here
+          </div>
+        </div>
+      </div>
+
+      <!-- Rewards tab -->
+      <div class="panel-tab-content" id="tab-rewards">
+        <div class="reward-chart">
+          <div class="reward-chart-title">Step Rewards</div>
+          <div class="reward-bars" id="reward-bars">
+            <!-- bars injected dynamically -->
+          </div>
+        </div>
+        <div class="metrics-grid" id="metrics-summary">
+          <div class="metric-card">
+            <div class="metric-label">Steps</div>
+            <div class="metric-value" id="m-steps">0</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Score</div>
+            <div class="metric-value" id="m-score">0.00</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Emails</div>
+            <div class="metric-value" id="m-emails">0</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Max Reward</div>
+            <div class="metric-value" id="m-max">0.00</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Metrics tab -->
+      <div class="panel-tab-content" id="tab-metrics">
+        <div style="padding:16px;">
+          <div class="panel-label" style="margin-bottom:12px;">Baseline Scores</div>
+          <div id="baseline-display" style="font-size:12px;color:var(--text-tertiary);padding:8px 0;">
+            Click the ▶ button in the header to run the oracle baseline.
+          </div>
+          <div style="margin-top:16px;">
+            <div class="panel-label" style="margin-bottom:8px;">Health Check</div>
+            <div id="health-display" style="font-size:12px;color:var(--text-tertiary);">Connecting…</div>
+          </div>
+          <div style="margin-top:16px;">
+            <div class="panel-label" style="margin-bottom:8px;">Available Tasks</div>
+            <div id="tasks-display" style="font-size:12px;color:var(--text-tertiary);">Connecting…</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<!-- Toast container -->
+<div id="toast-container"></div>
+
+<script>
+// ═══════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════
+const state = {
+  baseUrl: 'https://pixeleskadi-meta-ai-hackathon.hf.space',
+  connected: false,
+  selectedTask: 'easy',
+  episode: null,
+  obs: null,
+  stepRewards: [],
+  logEntries: [],
+  activeActionTab: 'classify',
+  activeRightTab: 'feedback',
+};
+
+// ═══════════════════════════════════════════════
+//  LOADING SEQUENCE
+// ═══════════════════════════════════════════════
+const loadingMessages = [
+  'Connecting to environment…',
+  'Loading task definitions…',
+  'Warming up reward functions…',
+  'Preparing email corpus…',
+  'Ready 🌸',
+];
+
+let msgIdx = 0;
+const statusEl = document.getElementById('loading-status');
+const msgInterval = setInterval(() => {
+  msgIdx++;
+  if (msgIdx < loadingMessages.length) {
+    statusEl.style.opacity = '0';
+    setTimeout(() => {
+      statusEl.textContent = loadingMessages[msgIdx];
+      statusEl.style.opacity = '1';
+      statusEl.style.transition = 'opacity 0.3s';
+    }, 200);
+  } else {
+    clearInterval(msgInterval);
+  }
+}, 500);
+
+async function init() {
+  // Try to connect
+  try {
+    await connectToServer(true);
+  } catch(e) {
+    // Continue anyway — user can connect manually
+  }
+
+  // Dismiss loading screen
+  setTimeout(() => {
+    const ls = document.getElementById('loading-screen');
+    ls.classList.add('fade-out');
+    setTimeout(() => {
+      ls.style.display = 'none';
+      const app = document.getElementById('app');
+      app.classList.add('visible');
+    }, 650);
+  }, 2400);
+}
+
+window.addEventListener('load', init);
+
+// ═══════════════════════════════════════════════
+//  API HELPERS
+// ═══════════════════════════════════════════════
+async function api(method, path, body = null) {
+  const opts = {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+  };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch(state.baseUrl + path, opts);
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`${res.status}: ${err}`);
+  }
+  return res.json();
+}
+
+// ═══════════════════════════════════════════════
+//  CONNECTION
+// ═══════════════════════════════════════════════
+async function connectToServer(silent = false) {
+  const urlInput = document.getElementById('base-url-input');
+  state.baseUrl = (urlInput.value || window.location.origin).trim().replace(/\/$/, '');
+  urlInput.value = state.baseUrl;
+
+  try {
+    const health = await api('GET', '/health');
+    state.connected = true;
+    setConnectionStatus(true, `v${health.version}`);
+
+    // Load task info
+    const tasksData = await api('GET', '/tasks');
+    renderTasksInfo(tasksData);
+
+    if (!silent) toast('Connected to ' + state.baseUrl, 'success');
+    return health;
+  } catch (e) {
+    state.connected = false;
+    setConnectionStatus(false);
+    if (!silent) toast('Could not connect: ' + e.message, 'error');
+    throw e;
+  }
+}
+
+function setConnectionStatus(connected, label = '') {
+  const pill = document.getElementById('status-pill');
+  const text = document.getElementById('status-text');
+  if (connected) {
+    pill.classList.add('connected');
+    text.textContent = 'Connected' + (label ? ` · ${label}` : '');
+  } else {
+    pill.classList.remove('connected');
+    text.textContent = 'Disconnected';
+  }
+  document.getElementById('health-display').textContent = connected
+    ? `✅ ${state.baseUrl}/health — OK`
+    : '❌ Not connected';
+}
+
+function renderTasksInfo(data) {
+  const el = document.getElementById('tasks-display');
+  const tasks = data.tasks;
+  el.innerHTML = Object.values(tasks).map(t => `
+    <div style="padding:8px 10px;margin-bottom:6px;border-radius:var(--radius-sm);background:var(--surface-2);border:1px solid var(--border);">
+      <div style="font-weight:600;font-size:12px;text-transform:capitalize;margin-bottom:2px;">${t.id}</div>
+      <div style="font-size:11px;color:var(--text-secondary);">${t.total_emails} emails · max ${t.max_steps} steps</div>
+    </div>
+  `).join('');
+}
+
+// ═══════════════════════════════════════════════
+//  TASK SELECTION
+// ═══════════════════════════════════════════════
+function selectTask(taskId) {
+  state.selectedTask = taskId;
+  document.querySelectorAll('.task-card').forEach(c => {
+    c.classList.toggle('active', c.dataset.task === taskId);
+  });
+}
+
+// ═══════════════════════════════════════════════
+//  EPISODE MANAGEMENT
+// ═══════════════════════════════════════════════
+async function startEpisode() {
+  if (!state.connected) {
+    try { await connectToServer(); } catch(e) { return; }
+  }
+
+  const btn = document.getElementById('start-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<div class="btn-spinner"></div> Starting…';
+
+  try {
+    const obs = await api('POST', '/reset', { task_id: state.selectedTask });
+    state.obs = obs;
+    state.stepRewards = [];
+    state.logEntries = [];
+
+    // Update UI
+    document.getElementById('empty-state').style.display = 'none';
+    const wrap = document.getElementById('email-viewer-wrap');
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'column';
+    wrap.style.flex = '1';
+    wrap.style.overflow = 'hidden';
+
+    clearLog();
+    updateStats(obs);
+    renderEmailViewer(obs);
+    renderEmailList(obs);
+    updateCheckpoints(obs);
+
+    btn.disabled = false;
+    btn.innerHTML = `
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M4 2.5l7 4.5-7 4.5V2.5z" fill="white"/></svg>
+      Restart Episode`;
+
+    toast(`Episode started: ${state.selectedTask} task`, 'success');
+  } catch(e) {
+    toast('Failed to start: ' + e.message, 'error');
+    btn.disabled = false;
+    btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M4 2.5l7 4.5-7 4.5V2.5z" fill="white"/></svg> Start Episode`;
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  ACTIONS
+// ═══════════════════════════════════════════════
+function switchActionTab(tab) {
+  state.activeActionTab = tab;
+  document.querySelectorAll('.action-tab').forEach(t => {
+    t.classList.toggle('active', t.dataset.action === tab);
+  });
+  ['classify','draft','route','escalate'].forEach(f => {
+    document.getElementById(`form-${f}`).style.display = f === tab ? '' : 'none';
+  });
+}
+
+async function submitAction() {
+  if (!state.obs) return;
+
+  const tab = state.activeActionTab;
+  let action = { action_type: tab };
+
+  if (tab === 'classify') {
+    const urgency  = document.getElementById('classify-urgency').value;
+    const category = document.getElementById('classify-category').value;
+    const reasoning = document.getElementById('classify-reasoning').value;
+    if (!urgency || !category) { toast('Please select urgency and category', 'error'); return; }
+    action = { action_type: 'classify', urgency, category };
+    if (reasoning) action.reasoning = reasoning;
+
+  } else if (tab === 'draft') {
+    const text = document.getElementById('draft-text').value.trim();
+    const tone = document.getElementById('draft-tone').value;
+    if (!text) { toast('Please write a response draft', 'error'); return; }
+    action = { action_type: 'draft', response_draft: text, tone };
+
+  } else if (tab === 'route') {
+    const dest = document.getElementById('route-destination').value;
+    const note = document.getElementById('route-note').value;
+    if (!dest) { toast('Please select a destination', 'error'); return; }
+    action = { action_type: 'route', destination: dest };
+    if (note) action.routing_note = note;
+
+  } else if (tab === 'escalate') {
+    const reason = document.getElementById('escalate-reason').value.trim();
+    action = { action_type: 'escalate', escalation_reason: reason || 'No reason given' };
+  }
+
+  await sendAction(action);
+}
+
+async function handleSubmit() {
+  await sendAction({ action_type: 'submit' });
+}
+
+async function handleEscalate() {
+  const reason = prompt('Escalation reason (optional):') || 'Human review requested';
+  await sendAction({ action_type: 'escalate', escalation_reason: reason });
+}
+
+async function sendAction(action) {
+  if (!state.obs || state.obs.done) {
+    toast('No active episode. Start one first!', 'info');
+    return;
+  }
+
+  const btn = document.getElementById('submit-action-btn');
+  btn.disabled = true;
+  btn.classList.add('loading');
+  btn.innerHTML = '<div class="btn-spinner"></div> Sending…';
+
+  try {
+    const result = await api('POST', '/step', action);
+    const obs = result.observation || result;
+    state.obs = obs;
+    state.stepRewards.push(obs.reward);
+
+    // Log entry
+    addLogEntry(action, obs, state.stepRewards.length);
+    updateStats(obs);
+    updateCheckpoints(obs);
+    renderEmailList(obs);
+    updateRewardBars();
+    updateMetrics();
+
+    if (!obs.done) {
+      renderEmailViewer(obs);
+    } else {
+      showEpisodeComplete(obs);
+    }
+
+  } catch(e) {
+    toast('Action failed: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove('loading');
+    btn.innerHTML = 'Send Action →';
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  RENDERING
+// ═══════════════════════════════════════════════
+function renderEmailViewer(obs) {
+  const email = obs.current_email;
+  if (!email) return;
+
+  const urgencyClass = obs.current_email_classified ? '' : '';
+  const attachIcon = email.has_attachments ? '<span class="email-tag">📎 Attachment</span>' : '';
+  const threadTag = email.thread_length > 1
+    ? `<span class="email-tag">💬 ${email.thread_length} in thread</span>` : '';
+
+  const ts = new Date(email.timestamp).toLocaleString('en-US', {
+    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+  });
+
+  document.getElementById('email-viewer').innerHTML = `
+    <div class="email-card">
+      <div class="email-card-header">
+        <div class="email-subject-row">
+          <div class="email-subject">${escHtml(email.subject)}</div>
+        </div>
+        <div class="email-meta">
+          <div class="email-meta-item">
+            <span class="email-meta-label">From</span>
+            <span class="email-meta-val">${escHtml(email.sender_name)}</span>
+          </div>
+          <div class="email-meta-item">
+            <span class="email-meta-label">Address</span>
+            <span class="email-meta-val" style="font-size:11px;">${escHtml(email.sender)}</span>
+          </div>
+          <div class="email-meta-item">
+            <span class="email-meta-label">Received</span>
+            <span class="email-meta-val">${ts}</span>
+          </div>
+        </div>
+        <div class="email-tags">
+          <span class="email-tag">📧 Email ${obs.email_index + 1} of ${obs.total_emails}</span>
+          ${attachIcon}
+          ${threadTag}
+        </div>
+      </div>
+      <div class="email-body">${escHtml(email.body)}</div>
+    </div>
+  `;
+
+  document.getElementById('email-breadcrumb').textContent =
+    `Email ${obs.email_index + 1} — ${email.subject.slice(0, 40)}${email.subject.length > 40 ? '…' : ''}`;
+
+  // Hint
+  document.getElementById('action-hint').textContent = obs.hint || '';
+}
+
+function renderEmailList(obs) {
+  const container = document.getElementById('email-list');
+  if (!obs || !obs.current_email) { container.innerHTML = '<div style="padding:20px 16px;text-align:center;font-size:12px;color:var(--text-tertiary);">No episode active</div>'; return; }
+
+  const total = obs.total_emails;
+  const completed = obs.emails_completed;
+  const current = obs.email_index;
+
+  let html = '';
+  for (let i = 0; i < total; i++) {
+    const isCompleted = i < completed;
+    const isCurrent = i === current && !obs.done;
+    const cls = isCompleted ? 'completed' : isCurrent ? 'active' : 'pending';
+    const icon = isCompleted ? '✅' : isCurrent ? '📖' : '📩';
+    const rowCls = isCurrent ? 'email-list-item active-email' : 'email-list-item';
+
+    html += `
+      <div class="${rowCls}">
+        <div class="email-list-icon ${cls}">${icon}</div>
+        <div class="email-list-info">
+          <div class="email-list-subject">Email ${i + 1}</div>
+          <div class="email-list-meta">${isCompleted ? 'Done' : isCurrent ? 'In progress' : 'Pending'}</div>
+        </div>
+      </div>
+    `;
+  }
+  container.innerHTML = html;
+}
+
+function updateCheckpoints(obs) {
+  setCheckpoint('cp-classify', obs.current_email_classified);
+  setCheckpoint('cp-draft',    obs.current_email_drafted);
+  setCheckpoint('cp-route',    obs.current_email_routed);
+}
+
+function setCheckpoint(id, done) {
+  const el = document.getElementById(id);
+  el.classList.toggle('done', done);
+}
+
+function updateStats(obs) {
+  document.getElementById('stat-task').textContent   = obs.task_id;
+  document.getElementById('stat-step').textContent   = `${obs.step_count} / ${obs.max_steps}`;
+  document.getElementById('stat-emails').textContent = `${obs.emails_completed} / ${obs.total_emails}`;
+  document.getElementById('stat-reward').textContent = obs.cumulative_reward.toFixed(3);
+
+  // Progress ring
+  const score = obs.done ? obs.cumulative_reward : obs.cumulative_reward;
+  const pct = Math.round(score * 100);
+  const circumference = 283;
+  const offset = circumference - (pct / 100) * circumference;
+  document.getElementById('ring-fill').style.strokeDashoffset = offset;
+  document.getElementById('ring-num').textContent = pct + '%';
+  document.getElementById('ring-label').textContent = obs.done
+    ? `Final score: ${pct}%`
+    : `Step ${obs.step_count} · ${obs.emails_completed}/${obs.total_emails} emails done`;
+
+  // Metrics panel
+  document.getElementById('m-steps').textContent  = obs.step_count;
+  document.getElementById('m-score').textContent  = obs.cumulative_reward.toFixed(2);
+  document.getElementById('m-emails').textContent = `${obs.emails_completed}/${obs.total_emails}`;
+}
+
+function updateMetrics() {
+  const rewards = state.stepRewards;
+  if (!rewards.length) return;
+  const max = Math.max(...rewards).toFixed(2);
+  document.getElementById('m-max').textContent = max;
+}
+
+function addLogEntry(action, obs, step) {
+  const log = document.getElementById('reward-log');
+
+  // Clear placeholder
+  if (log.querySelector('.placeholder')) log.innerHTML = '';
+
+  const rewSign = obs.reward > 0 ? 'positive' : obs.reward < 0 ? 'negative' : 'zero';
+  const rewPrefix = obs.reward > 0 ? '+' : '';
+
+  const entry = document.createElement('div');
+  entry.className = 'log-entry';
+  entry.innerHTML = `
+    <div class="log-entry-header">
+      <span class="log-step-badge">STEP ${step}</span>
+      <span class="log-action-pill ${action.action_type}">${action.action_type.toUpperCase()}</span>
+      <span class="log-reward ${rewSign}">${rewPrefix}${obs.reward.toFixed(3)}</span>
+    </div>
+    <div class="log-feedback">${escHtml(obs.feedback).replace(/\n/g, '<br>')}</div>
+  `;
+
+  log.insertBefore(entry, log.firstChild);
+}
+
+function clearLog() {
+  document.getElementById('reward-log').innerHTML =
+    '<div class="placeholder" style="padding:24px 16px;text-align:center;font-size:12px;color:var(--text-tertiary);">Episode started — take an action</div>';
+  document.getElementById('episode-complete-banner').style.display = 'none';
+}
+
+function updateRewardBars() {
+  const container = document.getElementById('reward-bars');
+  const rewards = state.stepRewards.slice(-40); // show last 40
+  const maxVal = Math.max(...rewards.map(Math.abs), 0.01);
+
+  container.innerHTML = rewards.map(r => {
+    const h = Math.max(3, (Math.abs(r) / maxVal) * 44);
+    const cls = r > 0 ? 'positive' : r < 0 ? 'negative' : 'zero';
+    return `<div class="reward-bar ${cls}" style="height:${h}px;" title="${r.toFixed(3)}"></div>`;
+  }).join('');
+}
+
+function showEpisodeComplete(obs) {
+  const banner = document.getElementById('episode-complete-banner');
+  const score = obs.cumulative_reward;
+  const pct = Math.round(score * 100);
+
+  banner.style.display = 'block';
+  banner.innerHTML = `
+    <div class="episode-complete">
+      <div class="episode-complete-header">
+        <span class="episode-complete-icon">${pct >= 80 ? '🏆' : pct >= 50 ? '🎯' : '📊'}</span>
+        <span class="episode-complete-title">Episode Complete</span>
+      </div>
+      <div class="episode-score">
+        <span class="episode-score-num">${pct}%</span>
+        <span class="episode-score-denom">/ 100</span>
+      </div>
+      <div class="score-bar-track">
+        <div class="score-bar-fill" style="width:${pct}%;"></div>
+      </div>
+      <div class="score-breakdown">
+        <div class="score-breakdown-row">
+          <span class="score-breakdown-label">Task</span>
+          <span class="score-breakdown-val">${obs.task_id}</span>
+        </div>
+        <div class="score-breakdown-row">
+          <span class="score-breakdown-label">Steps taken</span>
+          <span class="score-breakdown-val">${obs.step_count}</span>
+        </div>
+        <div class="score-breakdown-row">
+          <span class="score-breakdown-label">Emails completed</span>
+          <span class="score-breakdown-val">${obs.emails_completed} / ${obs.total_emails}</span>
+        </div>
+      </div>
+    </div>
+  `;
+
+  // Animate ring to final score
+  const circumference = 283;
+  const offset = circumference - (score * circumference);
+  document.getElementById('ring-fill').style.strokeDashoffset = offset;
+  document.getElementById('ring-num').textContent = pct + '%';
+  document.getElementById('ring-label').textContent = `Final score · ${obs.task_id}`;
+
+  toast(`Episode complete! Score: ${pct}%`, pct >= 60 ? 'success' : 'info');
+
+  // Switch to feedback tab to show the complete banner
+  switchRightTab('feedback');
+}
+
+// ═══════════════════════════════════════════════
+//  BASELINE
+// ═══════════════════════════════════════════════
+async function runBaseline() {
+  if (!state.connected) {
+    try { await connectToServer(); } catch(e) { return; }
+  }
+
+  const el = document.getElementById('baseline-display');
+  el.innerHTML = '<div style="color:var(--lavender-text);">Running oracle baseline…</div>';
+  switchRightTab('metrics');
+
+  try {
+    const data = await api('GET', '/baseline');
+    const avg = (data.average_score * 100).toFixed(1);
+
+    el.innerHTML = `
+      <div style="margin-bottom:10px;font-weight:600;color:var(--text-primary);">Oracle Agent · Avg: ${avg}%</div>
+      ${Object.entries(data.results).map(([tid, r]) => {
+        const pct = Math.round(r.final_score * 100);
+        return `
+          <div style="padding:8px 10px;margin-bottom:6px;border-radius:var(--radius-sm);background:var(--surface-2);border:1px solid var(--border);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+              <span style="font-size:12px;font-weight:600;text-transform:capitalize;">${tid}</span>
+              <span style="font-size:12px;font-weight:700;font-family:var(--font-mono);color:var(--mint-text);">${pct}%</span>
+            </div>
+            <div style="height:4px;background:var(--surface-3);border-radius:99px;overflow:hidden;">
+              <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,var(--lavender-deep),var(--mint-deep));border-radius:99px;transition:width 0.8s var(--ease-out);"></div>
+            </div>
+          </div>
+        `;
+      }).join('')}
+    `;
+    toast('Baseline complete', 'success');
+  } catch(e) {
+    el.innerHTML = `<span style="color:var(--rose-text);">Error: ${e.message}</span>`;
+    toast('Baseline failed: ' + e.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  UI UTILITIES
+// ═══════════════════════════════════════════════
+function switchRightTab(tab) {
+  state.activeRightTab = tab;
+  document.querySelectorAll('.panel-tab[data-tab]').forEach(t => {
+    t.classList.toggle('active', t.dataset.tab === tab);
+  });
+  document.querySelectorAll('.panel-tab-content').forEach(c => {
+    c.classList.toggle('active', c.id === `tab-${tab}`);
+  });
+}
+
+function escHtml(s) {
+  if (!s) return '';
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function toast(msg, type = 'info') {
+  const container = document.getElementById('toast-container');
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  const icons = { success: '✅', error: '❌', info: 'ℹ️' };
+  el.innerHTML = `<span>${icons[type] || '•'}</span><span>${msg}</span>`;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.style.transition = 'all 0.35s var(--ease)';
+    el.style.opacity = '0';
+    el.style.transform = 'translateX(20px)';
+    setTimeout(() => el.remove(), 360);
+  }, 3500);
+}
+window.onload = () => {
+    connectToServer(true);
+};
+</script>
+</body>
+</html>
