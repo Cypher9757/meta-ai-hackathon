@@ -1,0 +1,134 @@
+name: email-triage-env
+version: "1.0.0"
+description: >
+  A real-world RL environment where an AI agent learns to triage a corporate
+  email inbox. The agent must classify emails by urgency and category, draft
+  professional response templates, and route each email to the appropriate team.
+  Three tasks of increasing difficulty provide a rich curriculum for RL training.
+
+author: OpenEnv Hackathon Submission
+tags:
+  - openenv
+  - email
+  - triage
+  - nlp
+  - real-world
+  - customer-support
+  - classification
+  - text-generation
+
+environment:
+  type: http
+  base_url: http://localhost:7860
+
+tasks:
+  - id: easy
+    description: "Classify 3 emails by urgency and category only."
+    difficulty: easy
+    max_steps: 12
+    reward_range: [0.0, 1.0]
+
+  - id: medium
+    description: "Classify, draft a professional response, and route 3 emails."
+    difficulty: medium
+    max_steps: 20
+    reward_range: [0.0, 1.0]
+
+  - id: hard
+    description: >
+      Full inbox triage: classify, draft, route 5 diverse emails,
+      and submit them in correct priority order (highest urgency first).
+    difficulty: hard
+    max_steps: 35
+    reward_range: [0.0, 1.0]
+
+action_space:
+  type: structured
+  schema: TriageAction
+  fields:
+    action_type:
+      type: string
+      enum: [classify, draft, route, submit, escalate]
+      required: true
+    urgency:
+      type: string
+      enum: [low, medium, high, critical]
+    category:
+      type: string
+      enum: [customer_complaint, billing_inquiry, technical_support, sales_inquiry, spam, internal, hr, legal, other]
+    response_draft:
+      type: string
+      description: "Full text of the drafted reply email."
+    tone:
+      type: string
+      enum: [professional, empathetic, brief, formal]
+    destination:
+      type: string
+      enum: [support_team, billing_team, sales_team, engineering_team, legal_team, hr_team, management, archive, unrouted]
+    routing_note:
+      type: string
+    escalation_reason:
+      type: string
+    reasoning:
+      type: string
+
+observation_space:
+  type: structured
+  schema: TriageObservation
+  fields:
+    current_email:
+      type: object
+      description: "Email object with id, subject, sender, body, timestamp."
+    email_index:
+      type: integer
+    total_emails:
+      type: integer
+    task_id:
+      type: string
+    task_description:
+      type: string
+    difficulty:
+      type: string
+    step_count:
+      type: integer
+    max_steps:
+      type: integer
+    done:
+      type: boolean
+    reward:
+      type: float
+      range: [0.0, 1.0]
+    cumulative_reward:
+      type: float
+    feedback:
+      type: string
+    last_action_result:
+      type: string
+    current_email_classified:
+      type: boolean
+    current_email_drafted:
+      type: boolean
+    current_email_routed:
+      type: boolean
+    emails_completed:
+      type: integer
+    hint:
+      type: string
+      nullable: true
+
+reward_function:
+  type: dense
+  description: >
+    Rewards are given at every step based on action quality.
+    Classify correct: +0.20 (urgency +0.10, category +0.10).
+    Draft quality: up to +0.40 (keyword coverage, tone, no-bad phrases).
+    Route correct: +0.20.
+    Submit progress: +0.05.
+    Escalate: +0.10 partial credit.
+    Priority order bonus (hard): up to +0.20.
+    Repeated identical action: -0.05 penalty.
+
+docker:
+  image: email-triage-env
+  port: 7860
+  health_check: /health
